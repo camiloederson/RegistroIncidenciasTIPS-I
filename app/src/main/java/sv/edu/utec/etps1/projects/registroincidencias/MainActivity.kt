@@ -6,6 +6,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.List
@@ -13,18 +15,21 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import sv.edu.utec.etps1.projects.registroincidencias.ui.theme.RegistroIncidenciasTheme
 
-// Modelo de datos para la incidencia
 data class Incidencia(
     val titulo: String,
     val descripcion: String,
-    val fechaHora: String
+    val fechaHora: String,
+    val prioridad: String
 )
 
 class MainActivity : ComponentActivity() {
@@ -40,15 +45,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppNavegacion() {
-    // Lista compartida en memoria
     val listaIncidencias = remember { mutableStateListOf<Incidencia>() }
-    // Estado para controlar la vista actual: true = Registro, false = Lista
     var verPantallaRegistro by remember { mutableStateOf(true) }
 
     if (verPantallaRegistro) {
         PantallaRegistro(
             onGuardarIncidencia = { nuevaIncidencia ->
-                listaIncidencias.add(0, nuevaIncidencia) // Agrega al inicio
+                listaIncidencias.add(0, nuevaIncidencia)
             },
             onIrALista = { verPantallaRegistro = false }
         )
@@ -60,6 +63,7 @@ fun AppNavegacion() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaRegistro(
     onGuardarIncidencia: (Incidencia) -> Unit,
@@ -67,7 +71,11 @@ fun PantallaRegistro(
 ) {
     var titulo by remember { mutableStateOf("") }
     var descripcion by remember { mutableStateOf("") }
+    var prioridadSeleccionada by remember { mutableStateOf("Media") }
     var mensaje by remember { mutableStateOf("") }
+
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val opcionesPrioridad = listOf("Baja", "Media", "Alta")
 
     Column(
         modifier = Modifier
@@ -79,34 +87,63 @@ fun PantallaRegistro(
         Text("Registro de Incidencias", style = MaterialTheme.typography.headlineMedium)
         Spacer(modifier = Modifier.height(16.dp))
 
+        // Teclado contextual 1: Mayúscula inicial + Acción Siguiente
         OutlinedTextField(
             value = titulo,
             onValueChange = { titulo = it },
             label = { Text("Título") },
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Sentences,
+                imeAction = ImeAction.Next
+            )
         )
         Spacer(modifier = Modifier.height(12.dp))
 
+        // Teclado contextual 2: Acción Listo (Done)
         OutlinedTextField(
             value = descripcion,
             onValueChange = { descripcion = it },
             label = { Text("Descripción") },
             modifier = Modifier.fillMaxWidth(),
-            maxLines = 3
+            maxLines = 3,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Sentences,
+                imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = { keyboardController?.hide() }
+            )
         )
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Botón de agregar tarea / incidencia
+        // Interacción Táctil: Selección de Prioridad mediante Chips táctiles
+        Text("Prioridad:", style = MaterialTheme.typography.titleSmall, modifier = Modifier.align(Alignment.Start))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            opcionesPrioridad.forEach { opcion ->
+                FilterChip(
+                    selected = (prioridadSeleccionada == opcion),
+                    onClick = { prioridadSeleccionada = opcion },
+                    label = { Text(opcion) }
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+
         Button(
             onClick = {
                 if (titulo.isNotBlank() && descripcion.isNotBlank()) {
-                    // Genera fecha y hora automática
                     val fechaActual = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault()).format(Date())
-                    onGuardarIncidencia(Incidencia(titulo, descripcion, fechaActual))
-                    mensaje = "Incidencia registrada con éxito"
+                    onGuardarIncidencia(Incidencia(titulo, descripcion, fechaActual, prioridadSeleccionada))
+                    mensaje = "Incidencia ($prioridadSeleccionada) registrada con éxito"
                     titulo = ""
                     descripcion = ""
+                    prioridadSeleccionada = "Media"
+                    keyboardController?.hide()
                 } else {
                     mensaje = "Por favor complete todos los campos"
                 }
@@ -120,7 +157,6 @@ fun PantallaRegistro(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Link / Botón para ir a la lista de incidencias
         TextButton(onClick = onIrALista) {
             Icon(Icons.Default.List, contentDescription = null)
             Spacer(modifier = Modifier.width(4.dp))
@@ -160,7 +196,18 @@ fun PantallaListaIncidencias(
                             .padding(vertical = 4.dp)
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
-                            Text(text = item.titulo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(text = item.titulo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = item.prioridad,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             Text(text = item.descripcion, style = MaterialTheme.typography.bodyMedium)
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
